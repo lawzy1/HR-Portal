@@ -7,6 +7,7 @@ import {
   Calendar,
   Plus,
   Save,
+  Pencil,
 } from 'lucide-react';
 import { useHR } from '../../context/HRContext';
 import { getUserFacingError } from '../../lib/userFacingError';
@@ -28,6 +29,7 @@ import {
   useCreateWorkEvent,
 } from '../../hooks/useLeave';
 import { formatDate } from '../../utils/formatters';
+import { getLeaveDaysForRange } from '../../utils/workDays';
 import { ResourceCalendar } from './ResourceCalendar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ModalPanel } from '../ui/ModalPanel';
@@ -41,6 +43,10 @@ const RowAvatar: React.FC<{ path: string | null | undefined }> = ({ path }) => {
   );
 };
 
+type EditTarget =
+  | { kind: 'leave'; id: string; employeeId: string; name: string; leaveType: string; startDate: string; endDate: string; half: string; reason: string }
+  | { kind: 'event'; id: string; name: string; eventType: string; date: string; minutes: number; reason: string };
+const LEAVE_TYPES = ['Nghỉ phép năm', 'Nghỉ ốm / BHXH', 'Nghỉ không lương', 'Nghỉ thai sản', 'Nghỉ việc riêng (kết hôn, tang lễ)'];
 type PendingAction = { requestId: string; employeeId: string; action: 'Đã duyệt' | 'Từ chối'; employeeName: string };
 type AdjustmentTarget = { employeeId: string; companyId: string; employeeName: string; direction: 'add' | 'subtract' };
 
@@ -78,6 +84,7 @@ export const AdminLeaveManagementView: React.FC = () => {
   const [adjustmentReason, setAdjustmentReason] = useState('');
   const [entitlementDrafts, setEntitlementDrafts] = useState<Record<string, string>>({});
   const [expiryDrafts, setExpiryDrafts] = useState<Record<string, string>>({});
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [quickEntry, setQuickEntry] = useState({ employeeId: '', kind: 'leave', date: '', endDate: '', reason: '', minutes: 15 });
 
   const requests = allRequests || [];
@@ -96,6 +103,7 @@ export const AdminLeaveManagementView: React.FC = () => {
       reason: req.reason,
       status: req.status,
       sortDate: req.start_date,
+      edit: { kind: 'leave', id: req.id, employeeId: req.employee_id, name: req.employees?.full_name || '', leaveType: req.leave_type, startDate: req.start_date, endDate: req.end_date, half: req.half_day_option || 'Cả ngày', reason: req.reason || '' } as EditTarget,
     })),
     ...workEvents.map((event) => ({
       id: `event-${event.id}`,
@@ -108,6 +116,7 @@ export const AdminLeaveManagementView: React.FC = () => {
       reason: event.reason,
       status: event.status,
       sortDate: event.event_date,
+      edit: { kind: 'event', id: event.id, name: event.employees?.full_name || '', eventType: event.event_type, date: event.event_date, minutes: event.minutes || 15, reason: event.reason || '' } as EditTarget,
     })),
   ].sort((a, b) => (a.sortDate < b.sortDate ? 1 : -1));
 
@@ -267,6 +276,23 @@ export const AdminLeaveManagementView: React.FC = () => {
     }
   };
 
+  const handleSaveEdit = async () => {
+    if (!editTarget || !editTarget.reason.trim()) return;
+    try {
+      if (editTarget.kind === 'leave') {
+        const { startDate, endDate, half } = editTarget;
+        const totalDays = getLeaveDaysForRange({ start_date: startDate, end_date: endDate, half_day_option: half }, (holidays || []).map((h) => h.date));
+        if (!startDate || endDate < startDate || totalDays <= 0) { showToast('Khoảng ngày nghỉ không hợp lệ hoặc không có ngày làm việc.'); return; }
+        await updateLeaveStatus.mutateAsync({ id: editTarget.id, employeeId: editTarget.employeeId, updates: { leave_type: editTarget.leaveType, start_date: startDate, end_date: endDate, half_day_option: half, total_days: totalDays, reason: editTarget.reason.trim() } });
+      } else {
+        if (!editTarget.date || (editTarget.eventType === 'late_arrival' && editTarget.minutes <= 0)) return;
+        await updateWorkEvent.mutateAsync({ id: editTarget.id, updates: { event_date: editTarget.date, minutes: editTarget.eventType === 'late_arrival' ? editTarget.minutes : null, reason: editTarget.reason.trim() } });
+      }
+      showToast(`Đã cập nhật yêu cầu của ${editTarget.name}.`);
+      setEditTarget(null);
+    } catch (error) { showToast(await getUserFacingError(error, 'Không thể cập nhật yêu cầu.')); }
+  };
+
   const handleQuickEntry = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!profile?.id || !quickEntry.employeeId || !quickEntry.date || !quickEntry.reason.trim()) return;
@@ -275,7 +301,8 @@ export const AdminLeaveManagementView: React.FC = () => {
     try {
       if (quickEntry.kind === 'leave') {
         const endDate = quickEntry.endDate || quickEntry.date;
-        const totalDays = Math.max(1, Math.round((new Date(`${endDate}T00:00:00`).getTime() - new Date(`${quickEntry.date}T00:00:00`).getTime()) / 86_400_000) + 1);
+        const totalDays = getLeaveDaysForRange({ start_date: quickEntry.date, end_date: endDate, half_day_option: 'Cả ngày' }, (holidays || []).map((h) => h.date));
+        if (endDate < quickEntry.date || totalDays <= 0) { showToast('Khoảng ngày nghỉ không hợp lệ hoặc không có ngày làm việc.'); return; }
         await createLeaveRequest.mutateAsync({ employeeId: employee.id, leaveType: 'Nghỉ phép năm', startDate: quickEntry.date, endDate, totalDays, halfDayOption: 'Cả ngày', reason: quickEntry.reason.trim(), status: 'Đã duyệt', approverId: profile.id });
       } else {
         await createWorkEvent.mutateAsync({ company_id: employee.company_id, employee_id: employee.id, event_type: quickEntry.kind === 'wfh' ? 'extra_wfh' : 'late_arrival', event_date: quickEntry.date, minutes: quickEntry.kind === 'late' ? quickEntry.minutes : null, reason: quickEntry.reason.trim(), status: 'Đã duyệt', approver_id: profile.id });
@@ -397,11 +424,12 @@ export const AdminLeaveManagementView: React.FC = () => {
                   <th className="py-2.5 px-4">Số ngày</th>
                   <th className="py-2.5 px-4">Lý do</th>
                   <th className="py-2.5 px-4">Trạng thái</th>
+                  {isAdmin && <th className="py-2.5 px-4">Thao tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredRequests.length === 0 ? (
-                  <tr><td colSpan={6} className="py-6 text-center text-slate-400">Không có đơn nghỉ phép nào phù hợp bộ lọc.</td></tr>
+                  <tr><td colSpan={7} className="py-6 text-center text-slate-400">Không có đơn nghỉ phép nào phù hợp bộ lọc.</td></tr>
                 ) : (
                   filteredRequests.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50">
@@ -418,6 +446,7 @@ export const AdminLeaveManagementView: React.FC = () => {
                           {row.status}
                         </span>
                       </td>
+                      {isAdmin && <td className="py-3 px-4"><button type="button" onClick={() => setEditTarget(row.edit)} className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"><Pencil className="h-3 w-3" /> Sửa</button></td>}
                     </tr>
                   ))
                 )}
@@ -651,6 +680,35 @@ export const AdminLeaveManagementView: React.FC = () => {
                 {adjustmentTarget.direction === 'add' ? 'Lưu thêm ngày' : 'Lưu trừ ngày'}
               </button>
             </div>
+        </ModalPanel>
+      )}
+      {editTarget && (
+        <ModalPanel size="xl">
+          <h3 className="text-xl font-bold text-slate-900">Điều chỉnh yêu cầu: {editTarget.name}</h3>
+          {(() => {
+            const input = 'w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm';
+            const set = (patch: Partial<EditTarget>) => setEditTarget({ ...editTarget, ...patch } as EditTarget);
+            return editTarget.kind === 'leave' ? (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <select value={editTarget.leaveType} onChange={(e) => set({ leaveType: e.target.value })} className={`${input} md:col-span-2`}>{LEAVE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+                <input type="date" value={editTarget.startDate} onChange={(e) => set({ startDate: e.target.value })} className={input} />
+                <input type="date" value={editTarget.endDate} min={editTarget.startDate} onChange={(e) => set({ endDate: e.target.value })} className={input} />
+                <select value={editTarget.half} onChange={(e) => set({ half: e.target.value })} className={`${input} md:col-span-2`}>{['Cả ngày', 'Buổi sáng', 'Buổi chiều'].map((o) => <option key={o}>{o}</option>)}</select>
+                <p className="md:col-span-2 text-xs text-slate-600">Số ngày trừ phép sau khi sửa: <b>{getLeaveDaysForRange({ start_date: editTarget.startDate, end_date: editTarget.endDate, half_day_option: editTarget.half }, (holidays || []).map((h) => h.date))} ngày</b> (không tính T7, CN, ngày lễ)</p>
+                <textarea rows={16} value={editTarget.reason} onChange={(e) => set({ reason: e.target.value })} className={`${input} md:col-span-2 min-h-[45vh]`} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <input type="date" value={editTarget.date} onChange={(e) => set({ date: e.target.value })} className={input} />
+                {editTarget.eventType === 'late_arrival' && <input type="number" min="1" value={editTarget.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })} className={input} />}
+                <textarea rows={16} value={editTarget.reason} onChange={(e) => set({ reason: e.target.value })} className={`${input} md:col-span-2`} />
+              </div>
+            );
+          })()}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setEditTarget(null)} className="px-5 py-2.5 bg-slate-100 rounded-xl text-sm font-semibold cursor-pointer">Hủy</button>
+            <button onClick={handleSaveEdit} disabled={updateLeaveStatus.isPending || updateWorkEvent.isPending || !editTarget.reason.trim()} className="px-5 py-2.5 bg-primary-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 cursor-pointer">Lưu thay đổi</button>
+          </div>
         </ModalPanel>
       )}
     </div>

@@ -49,7 +49,8 @@ const getLeaveDaysBetween = (
   while (cursor <= boundedEnd) {
     const iso = cursor.toISOString().slice(0, 10);
     const dayOfWeek = cursor.getUTCDay();
-    const dayWeight = dayOfWeek >= 1 && dayOfWeek <= 5 ? 1 : dayOfWeek === 6 ? 0.5 : 0;
+    // Saturday is not deducted: KPI is already spread across the whole week.
+    const dayWeight = dayOfWeek >= 1 && dayOfWeek <= 5 ? 1 : 0;
 
     if (!holidaySet.has(iso) && dayWeight > 0) {
       const isSingleDayHalfLeave =
@@ -71,7 +72,7 @@ export function getLeaveDaysForRange(request: LeaveRequestDateRange, holidayDate
 
 /**
  * Returns the leave days from one request that fall inside a month.
- * Weekdays count as 1.0, Saturday as 0.5, Sunday and company holidays as 0.
+ * Weekdays count as 1.0; Saturday, Sunday and company holidays as 0.
  */
 export function getLeaveDaysInMonth(
   request: LeaveRequestDateRange,

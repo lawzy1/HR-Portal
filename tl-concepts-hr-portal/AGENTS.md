@@ -45,7 +45,7 @@ Không có test suite (không có `npm test`). Verify = typecheck + build + clic
 ### KPI
 - Mỗi nhân viên có **level** (`employees.kpi_level`, text tự do) và **chỉ tiêu/ngày** (`employees.kpi_target_per_day`, số view/ngày) — set trong hồ sơ nhân viên (Admin only), KHÔNG có bảng level cố định (xem Lessons #2).
 - **Ngày công chuẩn của tháng** mặc định = (số ngày T2–T6 trong tháng × 1.0) + (số ngày T7 × 0.5) − (ngày lễ/Tết rơi vào T2–T7, quy đổi 1.0/0.5 tương ứng). Hàm gốc: `getMonthWorkDays(month, year, holidayDates)` trong `src/utils/workDays.ts` — hoạt động đúng cho bất kỳ tháng/năm nào (dùng `Date`, không hardcode lịch), holiday lấy từ `useCompanyHolidays()` (`company_holidays` table, quản lý ở màn Quản lý Ngày phép). HR/Kế toán hoặc Admin có thể ghi đè **cho đúng một tháng/năm** qua `company_workday_overrides`; không được đổi khi KPI kỳ đó đang chờ duyệt hoặc đã phát hành.
-- **Ngày công KPI cá nhân** = ngày công chuẩn hiệu lực của kỳ − ngày phép đã duyệt của chính nhân viên trong tháng đó. `getApprovedLeaveDaysInMonth()` tính theo từng ngày (T2–T6 = 1.0, T7 = 0.5, CN/ngày lễ = 0), không trừ đơn chờ duyệt hoặc bị từ chối. `AdminKpiOtView` áp dụng theo từng nhân viên; `KpiRewardsView` áp dụng cho User. OT chỉ đồng bộ số giờ; tiền OT thực tế do HR/Kế toán nhập thủ công trong payroll.
+- **Ngày công KPI cá nhân** = ngày công chuẩn hiệu lực của kỳ − ngày phép đã duyệt của chính nhân viên trong tháng đó. `getApprovedLeaveDaysInMonth()` tính theo từng ngày (T2–T6 = 1.0, T7/CN/ngày lễ = 0), không trừ đơn chờ duyệt hoặc bị từ chối. `AdminKpiOtView` áp dụng theo từng nhân viên; `KpiRewardsView` áp dụng cho User. OT chỉ đồng bộ số giờ; tiền OT thực tế do HR/Kế toán nhập thủ công trong payroll.
 - **Chỉ tiêu KPI tháng của 1 nhân viên** = `kpi_target_per_day × ngày công KPI cá nhân` (tính lại mỗi khi đổi tháng, thêm ngày lễ hoặc đơn phép chuyển sang `Đã duyệt`). KHÔNG còn định mức chung cho toàn công ty (`company_settings.kpi_rate_per_day` đã bỏ dùng — xem Lessons #4).
 - `kpi_job_items` = từng "bài/dự án" (Order/Job) hoặc sub-task, gắn `employee_id`, `views_count`, `converted_kpi`, `category` (`new_render` | `reprocess` — phân biệt render dự án mới vs chỉnh sửa lại). `kpi_monthly` = bảng tổng hợp/kết quả cuối theo tháng cho từng nhân viên (kpi_target, kpi_converted_views, bonus_amount, ot_hours...) — nơi Payroll đọc để tính thưởng.
 - Nút "Đồng bộ sang Bảng lương" ở `AdminKpiOtView` = upsert `kpi_monthly` cho toàn bộ nhân viên dựa trên `kpi_job_items` của tháng đang chọn + chỉ tiêu riêng từng người.
@@ -62,7 +62,7 @@ Không có test suite (không có `npm test`). Verify = typecheck + build + clic
 
 ### Leave (Ngày phép)
 - `leave_balances` theo năm/nhân viên, có `annual_entitlement`, `used_days`, `manual_adjustment`, `expiry_date`, function `refresh_leave_accrual(employee_id, year)` để tính lại tích lũy. Admin có thể chỉnh hạn dùng quỹ phép theo từng nhân viên/năm.
-- Ngày nghỉ trừ công thức tương tự KPI: T2–T6 = 1 ngày, T7 = 0.5, `company_holidays` không tính là ngày làm (nên leave request rơi vào ngày lễ không bị trừ phép).
+- Ngày nghỉ trừ công thức tương tự KPI: T2–T6 = 1 ngày, T7 và CN = 0 (KPI đã chia đều cả tuần, không trừ phép), `company_holidays` không tính là ngày làm (nên leave request rơi vào ngày lễ không bị trừ phép).
 - `AdminLeaveManagementView` có luồng ghi nhận trực tiếp đã duyệt cho nghỉ phép, WFH và đi trễ, cùng calendar nguồn lực toàn công ty; chỉ Admin có quyền ghi.
 
 ### Auth / phân quyền

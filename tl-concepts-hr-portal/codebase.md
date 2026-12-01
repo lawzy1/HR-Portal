@@ -347,6 +347,6 @@ Nguồn sự thật cho type: `src/lib/database.types.ts` (generate từ Supabas
 
 ### 2026-12-01 — Admin cấp mã đặt lại mật khẩu cho nhân viên
 
-Admin mở hồ sơ nhân viên đang hoạt động và chọn **Đặt lại mật khẩu**. Chuyển mã qua kênh riêng sau khi xác minh nhân viên. Nhân viên mở **Quên mật khẩu?**, nhập email đăng nhập, mã và mật khẩu mới. Mã có hạn một giờ. Cấp lại mã sẽ thay thế thông tin đăng nhập tạm trước đó. Tài khoản Admin/HR cần quản trị viên của project Supabase hỗ trợ nếu mất mật khẩu.
+Admin mở hồ sơ nhân viên đang hoạt động và chọn **Đặt lại mật khẩu**. Chuyển mã qua kênh riêng sau khi xác minh nhân viên. Nhân viên mở **Quên mật khẩu?**, nhập email đăng nhập, mã và mật khẩu mới. Admin có thể bấm **Sao chép** ngay cuối ô mã. Mã mới gồm 16 ký tự chia bốn nhóm, có hạn 8 giờ. Cấp lại mã sẽ thay thế thông tin đăng nhập tạm trước đó. Tài khoản Admin/HR cần quản trị viên của project Supabase hỗ trợ nếu mất mật khẩu.
 
 Khi phát hành, deploy Edge Function `employee-password-reset` với config trong repo, rồi deploy frontend. Trong Supabase Auth → Email Templates, áp dụng nội dung `supabase/templates/recovery.html` cho **Reset password** và **Magic link or OTP**. Hai mẫu này chỉ hướng dẫn liên hệ quản trị viên. Hosted Supabase quản lý template riêng với file local. Luồng mời nhân viên tiếp tục dùng template Invite. Các liên kết đã phát hành trước khi thay template còn phụ thuộc thời hạn của Supabase.

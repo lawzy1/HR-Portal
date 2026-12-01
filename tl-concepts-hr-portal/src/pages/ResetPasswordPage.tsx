@@ -63,7 +63,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   return (
     <AuthFrame title="Đặt lại mật khẩu">
-      <p className="text-sm leading-6 text-slate-600">Liên hệ Admin công ty để nhận mã tạm. Nhập mã trong vòng 1 giờ để đặt mật khẩu mới.</p>
+      <p className="text-sm leading-6 text-slate-600">Liên hệ Admin công ty để nhận mã tạm. Nhập mã trong vòng 8 giờ để đặt mật khẩu mới.</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block text-xs font-bold">Email đăng nhập
           <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />

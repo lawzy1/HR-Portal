@@ -347,5 +347,19 @@ const FilePicker: React.FC<{
 
 const OnboardingStatus: React.FC<{ title: string; description: string; onSignOut: () => Promise<void> }> = ({ title, description, onSignOut }) => {
   const { t } = useI18n();
-  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4"><LanguageSwitcher className="absolute right-5 top-5" /><section className="max-w-md rounded-2xl bg-white p-7 text-center shadow-xl"><CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700" /><h1 className="mt-4 text-xl font-black text-slate-900">{title}</h1><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p><button type="button" onClick={() => void onSignOut()} className="mt-6 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">{t('header.logout')}</button></section></main>;
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
+      <section className="w-full max-w-md rounded-2xl bg-white p-7 text-center shadow-xl">
+        <div className="mb-4 flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700" />
+        <h1 className="mt-4 text-xl font-black text-slate-900">{title}</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+        <button type="button" onClick={() => void onSignOut()} className="mt-6 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">
+          {t('header.logout')}
+        </button>
+      </section>
+    </main>
+  );
 };

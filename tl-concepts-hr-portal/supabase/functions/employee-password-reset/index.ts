@@ -9,6 +9,32 @@ const admin = createClient(url, serviceKey, options);
 const encoder = new TextEncoder();
 const key = crypto.subtle.importKey("raw", encoder.encode(serviceKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const hour = 3600_000;
+const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+function randomPrefix() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => alphabet[byte % 32]).join("");
+}
+
+async function signature(email: string, prefix: string) {
+  const hex = await derive("code", email, "v2:" + prefix);
+  return Array.from({ length: 8 }, (_, i) => alphabet[parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 32]).join("");
+}
+
+async function parseCode(email: string, code: string) {
+  const compact = code.replace(/[\s-]/g, "").toUpperCase();
+  if (compact.length === 16 && [...compact].every(c => alphabet.includes(c))) {
+    const prefix = compact.slice(0, 8);
+    if (compact.slice(8) !== await signature(email, prefix)) return null;
+    return { serial: "v2:" + compact, legacy: false };
+  }
+  // Already-issued codes keep their original expiry during the rollout.
+  const parts = /^([0-9a-z]{8,10})\.([0-9a-f]{32})\.([0-9a-f]{32})$/.exec(code);
+  if (!parts) return null;
+  const age = Date.now() - parseInt(parts[1], 36);
+  const serial = parts[1] + "." + parts[2];
+  if (age < 0 || age >= hour || parts[3] !== (await derive("code", email, serial)).slice(0, 32)) return null;
+  return { serial, legacy: true };
+}
 
 async function derive(purpose: "code" | "credential", email: string, serial: string) {
   const mac = await crypto.subtle.sign("HMAC", await key, encoder.encode(JSON.stringify(["employee-reset-v1", purpose, email, serial])));
@@ -52,8 +78,10 @@ Deno.serve(async request => {
       const { data: { user } } = await admin.auth.admin.getUserById(body.profileId);
       const email = user?.email?.toLowerCase();
       if (!email) return fail(409, "CONFLICT");
-      const serial = Date.now().toString(36) + "." + crypto.randomUUID().replaceAll("-", "");
-      const code = serial + "." + (await derive("code", email, serial)).slice(0, 32);
+      const prefix = randomPrefix();
+      const compact = prefix + await signature(email, prefix);
+      const code = compact.match(/.{4}/g)!.join("-");
+      const serial = "v2:" + compact;
       // The handed-out code cannot open an Auth session directly.
       const password = "Aa1!" + await derive("credential", email, serial);
       const { error: auditError } = await admin.from("audit_logs").insert({
@@ -61,7 +89,9 @@ Deno.serve(async request => {
         entity_type: "profile", entity_id: body.profileId, details: { operation: "employee_password_reset_requested" },
       });
       if (auditError) return fail(500, "INTERNAL_ERROR");
-      const { error: resetError } = await admin.auth.admin.updateUserById(body.profileId, { password });
+      const { error: resetError } = await admin.auth.admin.updateUserById(body.profileId, {
+        password, app_metadata: { employee_reset_expires_at: Date.now() + 8 * hour },
+      });
       if (resetError) return fail(409, "RESET_FAILED");
       return reply(200, { code, email });
     }
@@ -70,17 +100,17 @@ Deno.serve(async request => {
       typeof body.password !== "string" || body.password.length < 8 || encoder.encode(body.password).length > 72 ||
       body.password === body.code) return fail(400, "INVALID_REQUEST");
     const email = body.email.trim().toLowerCase();
-    const parts = /^([0-9a-z]{8,10})\.([0-9a-f]{32})\.([0-9a-f]{32})$/.exec(body.code);
-    if (!parts) return fail(400, "RESET_CODE_INVALID");
-    const age = Date.now() - parseInt(parts[1], 36);
-    const serial = parts[1] + "." + parts[2];
-    if (age < 0 || age >= hour || parts[3] !== (await derive("code", email, serial)).slice(0, 32))
-      return fail(400, "RESET_CODE_INVALID");
-    const temporary = "Aa1!" + await derive("credential", email, serial);
+    const parsed = await parseCode(email, body.code);
+    if (!parsed) return fail(400, "RESET_CODE_INVALID");
+    if (!parsed.legacy && body.password.replace(/[\s-]/g, "").toUpperCase() === parsed.serial.slice(3))
+      return fail(400, "RESET_PASSWORD_REJECTED");
+    const temporary = "Aa1!" + await derive("credential", email, parsed.serial);
     const client = createClient(url, anonKey, options);
     const { data, error } = await client.auth.signInWithPassword({ email, password: temporary });
     if (error || !data.user) return fail(400, "RESET_CODE_INVALID");
     try {
+      const expires = data.user.app_metadata.employee_reset_expires_at;
+      if (!parsed.legacy && (!Number.isFinite(expires) || Date.now() >= expires)) return fail(400, "RESET_CODE_INVALID");
       if (!(await eligibleProfile(data.user.id))) return fail(403, "FORBIDDEN");
       const { error: changeError } = await client.auth.updateUser({ password: body.password, current_password: temporary });
       if (changeError) return fail(400, "RESET_PASSWORD_REJECTED");

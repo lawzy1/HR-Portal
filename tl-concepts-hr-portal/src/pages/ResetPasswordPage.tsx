@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabaseClient';
 import { getUserFacingError } from '../lib/userFacingError';
 
 export const ResetPasswordPage: React.FC = () => {
-  const { session, loading, signOut } = useAuth();
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
@@ -25,21 +25,15 @@ export const ResetPasswordPage: React.FC = () => {
       setError('Mật khẩu xác nhận chưa khớp.');
       return;
     }
-    if (!session) {
-      setError('Liên kết đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu liên kết mới.');
-      return;
-    }
-
     setIsSaving(true);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) {
-        setError(await getUserFacingError(updateError, 'Không thể cập nhật mật khẩu. Liên kết có thể đã hết hạn, hãy yêu cầu liên kết mới.'));
-        return;
-      }
-      // Do not leave the recovery session active after the password has been
-      // changed. The user must sign in again with the new password.
-      await signOut();
+      const { error } = await supabase.functions.invoke('employee-password-reset', {
+        body: { action: 'redeem', email: email.trim(), code: code.trim(), password },
+      });
+      if (error) throw error;
+      setPassword('');
+      setConfirmPassword('');
+      setCode('');
       setIsComplete(true);
     } catch (error) {
       setError(await getUserFacingError(error, 'Không thể cập nhật mật khẩu. Vui lòng thử lại.'));
@@ -67,22 +61,16 @@ export const ResetPasswordPage: React.FC = () => {
     );
   }
 
-  if (loading) return <Loading />;
-  if (!session) {
-    return (
-      <AuthFrame title="Liên kết không hợp lệ">
-        <p className="text-sm leading-6 text-slate-600">Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được sử dụng. Vui lòng yêu cầu một liên kết mới.</p>
-        <Link to="/auth/forgot-password" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-[#173f37] px-4 py-3 text-sm font-bold text-white hover:bg-[#0f302a]">
-          Yêu cầu liên kết mới
-        </Link>
-      </AuthFrame>
-    );
-  }
-
   return (
     <AuthFrame title="Đặt lại mật khẩu">
-      <p className="text-sm leading-6 text-slate-600">Tạo mật khẩu mới cho tài khoản của bạn.</p>
+      <p className="text-sm leading-6 text-slate-600">Liên hệ Admin công ty để nhận mã tạm. Nhập mã trong vòng 1 giờ để đặt mật khẩu mới.</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
+        <label className="block text-xs font-bold">Email đăng nhập
+          <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
+        </label>
+        <label className="block text-xs font-bold">Mã tạm do Admin cấp
+          <input required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
+        </label>
         <PasswordField label="Mật khẩu mới" value={password} show={showPasswords} onChange={setPassword} onToggle={() => setShowPasswords((value) => !value)} />
         <PasswordField label="Xác nhận mật khẩu mới" value={confirmPassword} show={showPasswords} onChange={setConfirmPassword} onToggle={() => setShowPasswords((value) => !value)} />
         {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">{error}</p>}
@@ -91,6 +79,7 @@ export const ResetPasswordPage: React.FC = () => {
           {isSaving ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
         </button>
       </form>
+      <Link to="/login" className="mt-4 block text-center text-sm">Về trang đăng nhập</Link>
     </AuthFrame>
   );
 };
@@ -117,5 +106,3 @@ const AuthFrame: React.FC<{ title: string; children: React.ReactNode }> = ({ tit
     </section>
   </main>
 );
-
-const Loading = () => <main className="flex min-h-screen items-center justify-center bg-slate-100 text-sm text-slate-500">Đang xác thực liên kết...</main>;

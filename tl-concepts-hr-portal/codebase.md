@@ -344,3 +344,9 @@ Nguồn sự thật cho type: `src/lib/database.types.ts` (generate từ Supabas
 - `22ff516` "feat: implement audit logs, expand HR reminders system, and add contract management features" — audit log system, reminders mở rộng, base contract management (trước khi có phase7 ở trên).
 - `ebc1587` "update", `602a320` merge, `3bc9aad` "Update HR Portal project", `a863c57`/`14c4f50`/`ba01fc8` — khởi tạo project (từ AI Studio scaffold ban đầu, xem `README.md` cũ nhắc tới Gemini API — không còn liên quan, app hiện tại chạy hoàn toàn trên Supabase).
 - **Việc dở dang phát hiện trong working tree (chưa commit, KHÔNG phải do session 2026-08-25 tạo ra):** luồng employee self-registration — sửa `AuthContext.tsx` (thêm `signUp`), `LoginPage.tsx` (form đăng ký), `useProfiles.ts` (`useUpdateProfileAccess` để admin bật/tắt tài khoản), `AdminEmployeeListView.tsx` (UI duyệt). Migration tương ứng (`20260825050000_employee_self_registration.sql`) đã viết nhưng **chưa apply**. Session tiếp theo nên hỏi user có muốn hoàn thiện luồng này không trước khi động vào các file trên.
+
+### 2026-12-01 — Admin cấp mã đặt lại mật khẩu cho nhân viên
+
+Admin mở hồ sơ nhân viên đang hoạt động và chọn **Đặt lại mật khẩu**. Chuyển mã qua kênh riêng sau khi xác minh nhân viên. Nhân viên mở **Quên mật khẩu?**, nhập email đăng nhập, mã và mật khẩu mới. Mã có hạn một giờ. Cấp lại mã sẽ thay thế thông tin đăng nhập tạm trước đó. Tài khoản Admin/HR cần quản trị viên của project Supabase hỗ trợ nếu mất mật khẩu.
+
+Khi phát hành, deploy Edge Function `employee-password-reset` với config trong repo, rồi deploy frontend. Trong Supabase Auth → Email Templates, áp dụng nội dung `supabase/templates/recovery.html` cho **Reset password** và **Magic link or OTP**. Hai mẫu này chỉ hướng dẫn liên hệ quản trị viên. Hosted Supabase quản lý template riêng với file local. Luồng mời nhân viên tiếp tục dùng template Invite. Các liên kết đã phát hành trước khi thay template còn phụ thuộc thời hạn của Supabase.

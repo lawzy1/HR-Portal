@@ -23,7 +23,6 @@ interface AuthContextType {
   profile: AuthProfile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ error: string | null }>;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -156,18 +155,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { error: error ? await getUserFacingError(error, 'Email hoặc mật khẩu không đúng.') : null };
   };
 
-  const requestPasswordReset = async (email: string) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    // Every other email link in the app (invitation, activation, payslip)
-    // points at a fixed production APP_URL so it works no matter where the
-    // request was triggered from. This is the one client-side exception —
-    // match that instead of window.location.origin, which silently produced
-    // localhost links whenever an Admin tested password reset from their dev machine.
-    const redirectTo = `${import.meta.env.VITE_APP_URL || window.location.origin}/auth/reset-password`;
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
-    return { error: error ? await getUserFacingError(error, 'Không thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.') : null };
-  };
-
   // Password changes are deliberately scoped to the currently authenticated
   // user. Re-authentication prevents a stale/unattended session from being
   // used to change the account password without knowing the current password.
@@ -205,7 +192,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ session, profile, loading, signIn, requestPasswordReset, changePassword, refreshProfile, signOut }}>
+    <AuthContext.Provider value={{ session, profile, loading, signIn, changePassword, refreshProfile, signOut }}>
       {children}
       <ConfirmationDialog
         open={sessionExpired}

@@ -254,6 +254,11 @@ otp_expiry = 3600
 subject = "TL Concepts HR Portal – Kích hoạt tài khoản"
 content_path = "./supabase/templates/invite.html"
 
+# Password-only portal: public recovery and passwordless emails must not issue a usable credential.
+[auth.email.template.magic_link]
+subject = "TL Concepts HR Portal – Hỗ trợ đăng nhập"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.email.template.recovery]
 subject = "TL Concepts HR Portal – Đặt lại mật khẩu"
 content_path = "./supabase/templates/recovery.html"
@@ -436,3 +441,7 @@ entrypoint = "./functions/process-payslip-outbox/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/process-payslip-outbox/*.html" ]
+
+[functions.employee-password-reset]
+# Redemption happens before login. Issuance verifies the Admin JWT in the handler.
+verify_jwt = false

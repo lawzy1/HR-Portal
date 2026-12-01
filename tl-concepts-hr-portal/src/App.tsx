@@ -8,7 +8,6 @@ import { I18nProvider } from './context/I18nContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { ActivateAccountPage } from './pages/ActivateAccountPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ContinueEmailLinkPage } from './pages/ContinueEmailLinkPage';
 import { Header } from './components/Header';
@@ -134,7 +133,7 @@ export default function App() {
           <AuthProvider>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/auth/forgot-password" element={<ResetPasswordPage />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
               <Route path="/auth/activate" element={<ActivateAccountPage />} />
               <Route path="/auth/continue-email" element={<ContinueEmailLinkPage />} />

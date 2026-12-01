@@ -2,13 +2,6 @@ import React, { useEffect, useMemo } from 'react';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
-type EmailAction = 'recovery' | 'invite';
-
-const allowedRedirectPaths: Record<EmailAction, string> = {
-  recovery: '/auth/reset-password',
-  invite: '/auth/activate',
-};
-
 export const ContinueEmailLinkPage: React.FC = () => {
   const location = useLocation();
   const confirmation = useMemo(() => getConfirmation(location.search), [location.search]);
@@ -17,14 +10,11 @@ export const ContinueEmailLinkPage: React.FC = () => {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
   }, []);
 
-  const continueLabel = confirmation?.action === 'recovery' ? 'Tiếp tục đặt lại mật khẩu' : 'Tiếp tục kích hoạt tài khoản';
-  const title = confirmation?.action === 'recovery' ? 'Xác nhận đặt lại mật khẩu' : 'Xác nhận lời mời';
-
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
       <section className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl sm:p-8">
         <ShieldCheck className="h-9 w-9 text-emerald-700" />
-        <h1 className="mt-4 text-2xl font-black text-slate-900">{confirmation ? title : 'Liên kết không hợp lệ'}</h1>
+        <h1 className="mt-4 text-2xl font-black text-slate-900">{confirmation ? 'Xác nhận lời mời' : 'Liên kết không hợp lệ'}</h1>
         {confirmation ? (
           <>
             <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -32,10 +22,10 @@ export const ContinueEmailLinkPage: React.FC = () => {
             </p>
             <button
               type="button"
-              onClick={() => window.location.assign(confirmation.url)}
+              onClick={() => window.location.assign(confirmation)}
               className="mt-6 flex w-full items-center justify-center rounded-xl bg-[#173f37] px-4 py-3 text-sm font-bold text-white hover:bg-[#0f302a]"
             >
-              {continueLabel}
+              Tiếp tục kích hoạt tài khoản
             </button>
           </>
         ) : (
@@ -55,11 +45,10 @@ export const ContinueEmailLinkPage: React.FC = () => {
   );
 };
 
-function getConfirmation(search: string): { action: EmailAction; url: string } | null {
+function getConfirmation(search: string): string | null {
   const params = new URLSearchParams(search);
   const rawUrl = params.get('confirmation_url');
-  const action = params.get('type');
-  if (!rawUrl || (action !== 'recovery' && action !== 'invite')) return null;
+  if (!rawUrl) return null;
 
   try {
     const confirmationUrl = new URL(rawUrl);
@@ -80,12 +69,12 @@ function getConfirmation(search: string): { action: EmailAction; url: string } |
 
     const redirectTo = confirmationUrl.searchParams.get('redirect_to');
     if (!confirmationUrl.searchParams.has('token') && !confirmationUrl.searchParams.has('token_hash')) return null;
-    if (confirmationUrl.searchParams.get('type') !== action || !redirectTo) return null;
+    if (confirmationUrl.searchParams.get('type') !== 'invite' || !redirectTo) return null;
 
     const destination = new URL(redirectTo);
-    if (destination.origin !== expectedAppUrl.origin || destination.pathname !== allowedRedirectPaths[action]) return null;
+    if (destination.origin !== expectedAppUrl.origin || destination.pathname !== '/auth/activate') return null;
 
-    return { action, url: confirmationUrl.toString() };
+    return confirmationUrl.toString();
   } catch {
     return null;
   }

@@ -21,6 +21,7 @@ import {
   CheckCircle2,
   MessageSquareWarning,
 } from 'lucide-react';
+import { EmployeePasswordReset } from './EmployeePasswordReset';
 import { useHR } from '../../context/HRContext';
 import { useI18n } from '../../context/I18nContext';
 import { getUserFacingError } from '../../lib/userFacingError';
@@ -138,6 +139,9 @@ export const AdminEmployeeListView: React.FC = () => {
   const invitationsByEmployee = new Map((invitations || []).map((invitation) => [invitation.employee_id, invitation]));
   const selectedInvitation = selectedEmp ? invitationsByEmployee.get(selectedEmp.id) : undefined;
   const canManageSelectedInvitation = isAdmin && !!selectedInvitation && selectedEmp?.status === 'Chờ kích hoạt';
+  const resetProfile = isAdmin && selectedEmp && selectedEmp.status !== 'Đã nghỉ việc'
+    ? profiles?.find(account => account.employee_id === selectedEmp.id && account.role === 'employee' && account.is_active)
+    : undefined;
   const selectedOnboardingProfile = isAdmin && selectedEmp
     ? (profiles || []).find((candidate) => candidate.employee_id === selectedEmp.id && candidate.onboarding_status === 'submitted')
     : undefined;
@@ -386,6 +390,7 @@ export const AdminEmployeeListView: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {resetProfile && <EmployeePasswordReset key={resetProfile.id} profileId={resetProfile.id} name={selectedEmp.full_name} />}
                   {isAdmin && selectedPendingProfileChangeRequests.length > 0 && (
                     <button
                       type="button"

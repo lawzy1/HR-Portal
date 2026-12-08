@@ -1,0 +1,15 @@
+Evidence for TASK-4 (read only query on the live project, 2026-12-08)
+
+select indexname, indexdef from pg_indexes where schemaname='auth' and tablename='one_time_tokens';
+
+one_time_tokens_user_id_token_type_key: CREATE UNIQUE INDEX ... ON auth.one_time_tokens USING btree (user_id, token_type)
+
+Meaning: one recovery token per user. employee-password-reset v3 calls admin.auth.admin.generateLink before
+overRateLimit, so a request that is then throttled has already replaced the link in the first email, and no
+new email is sent. The user is stuck for up to 2 minutes holding a dead link.
+
+Other findings from the review of v3:
+- request awaits the Resend call only for existing accounts, so response time reveals account existence.
+- confirm burns the link in verifyOtp; a rejected password (for example same password) needs a new email,
+  and the old message told the user to contact Admin.
+- the page strips token_hash from the address bar, so a refresh falls back to the code form.

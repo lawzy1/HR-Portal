@@ -1,0 +1,44 @@
+id: TASK-4
+title: "Fix email reset: link rotation, timing leak, retry UX"
+type: feature                    # the repo has no test runner for Deno Edge Functions (AGENTS.md); checks are live calls after deploy
+epic: null
+objective: >-
+  Fix four weaknesses of the email password reset: a throttled request replaces the valid emailed link, the
+  response time reveals whether an account exists, a rejected password gives wrong guidance after the link
+  is consumed, and a page refresh loses the link.
+scope:
+  allowed_files:
+    - tl-concepts-hr-portal/supabase/migrations/20261208120000_auth_user_id_by_email.sql
+    - tl-concepts-hr-portal/supabase/functions/employee-password-reset/index.ts
+    - tl-concepts-hr-portal/src/pages/ResetPasswordPage.tsx
+    - tl-concepts-hr-portal/src/lib/userFacingError.ts
+  forbidden_files:
+    - "tl-concepts-hr-portal/supabase/functions/process-payslip-outbox/**"
+  max_files_changed: 4
+constraints:
+  - "No new dependencies"
+  - "Rate limit numbers and eligibility rules unchanged"
+acceptance_criteria:
+  - id: AC-1
+    text: "When a second request comes inside the rate limit window, then the link in the first email still works and no new email is sent."
+  - id: AC-2
+    text: "The response to a request is returned before any account lookup or email work."
+  - id: AC-3
+    text: "When the new password is rejected after opening the link, then the message says the link was used and offers a new link."
+  - id: AC-4
+    text: "When the reset page is refreshed with the link, then the new password form stays."
+out_of_scope:
+  - "Per IP rate limiting"
+  - "Retrying a rejected password without a new email"
+definition_of_done:
+  - "npm run lint passes"
+  - "james-time verify passes on the approved plan"
+evidence:
+  file: .agent/tasks/TASK-4/evidence/trace.log
+protected_override: null
+breaking_change_approved_by: null
+max_runs: 5
+created: "2026-12-08"
+author: "lawzy1"
+assignee: null
+reviewers: []

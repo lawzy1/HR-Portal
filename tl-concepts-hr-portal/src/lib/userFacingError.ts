@@ -15,6 +15,7 @@ type FunctionErrorBody = {
 const ERROR_MESSAGES: Record<string, string> = {
   RESET_CODE_INVALID: 'Mã tạm không đúng, đã hết hạn hoặc đã dùng. Kiểm tra email và mã, hoặc liên hệ Admin để cấp lại.',
   RESET_PASSWORD_REJECTED: 'Không lưu được mật khẩu. Hãy kiểm tra yêu cầu mật khẩu hoặc liên hệ Admin để nhận mã mới.',
+  RESET_LINK_USED_PASSWORD_REJECTED: 'Không lưu được mật khẩu mới (ví dụ trùng mật khẩu cũ). Liên kết này đã được dùng, hãy yêu cầu liên kết mới.',
   RESET_LINK_INVALID: 'Liên kết đặt lại không đúng, đã hết hạn hoặc đã dùng. Hãy yêu cầu gửi email mới.',
   RESET_FAILED: 'Chưa thể cấp mã tạm cho tài khoản này.',
   same_password: 'Mật khẩu mới phải khác mật khẩu hiện tại.',

@@ -1,0 +1,34 @@
+id: TASK-3
+title: "Reset password page UI: prominent admin code button"
+type: feature
+epic: null
+objective: >-
+  Make the admin issued code option on the forgot password page a clearly visible secondary button, and
+  give the code page a matching button back to the email form, so both reset flows are easy to find.
+scope:
+  allowed_files:
+    - tl-concepts-hr-portal/src/pages/ResetPasswordPage.tsx
+  forbidden_files:
+    - "tl-concepts-hr-portal/supabase/**"
+  max_files_changed: 1
+constraints:
+  - "No new dependencies"
+  - "No change to reset logic"
+acceptance_criteria:
+  - id: AC-1
+    text: "On the forgot password page the admin code option is a visible bordered button below an hoặc divider."
+  - id: AC-2
+    text: "On the code page a visible button leads back to the email form."
+out_of_scope:
+  - "Reset flow logic and the Edge Function"
+definition_of_done:
+  - "npm run lint passes"
+  - "james-time verify passes on the approved plan"
+evidence: null
+protected_override: null
+breaking_change_approved_by: null
+max_runs: 5
+created: "2026-12-08"
+author: "lawzy1"
+assignee: null
+reviewers: []

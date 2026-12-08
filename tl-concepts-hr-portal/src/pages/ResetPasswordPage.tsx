@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { getUserFacingError } from '../lib/userFacingError';
 
+const secondaryButtonClass = 'flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#173f37] bg-white px-4 py-3 text-sm font-bold text-[#173f37] hover:bg-emerald-50';
+
 export const ResetPasswordPage: React.FC = () => {
   const location = useLocation();
-  const [tokenHash] = useState(() => new URLSearchParams(location.search).get('token_hash') ?? '');
+  const tokenHash = new URLSearchParams(location.search).get('token_hash') ?? '';
   const isRequestPage = location.pathname === '/auth/forgot-password' && !tokenHash;
   const [requestSent, setRequestSent] = useState(false);
   const [email, setEmail] = useState('');
@@ -18,9 +20,7 @@ export const ResetPasswordPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
 
-  useEffect(() => {
-    if (tokenHash) window.history.replaceState(null, '', window.location.pathname);
-  }, [tokenHash]);
+  useEffect(() => setRequestSent(false), [location.pathname]);
 
   const requestEmail = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -104,7 +104,8 @@ export const ResetPasswordPage: React.FC = () => {
               {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
               {isSaving ? 'Đang gửi...' : 'Gửi liên kết đặt lại'}
             </button>
-            <Link to="/auth/reset-password" className="block text-center text-sm">Tôi có mã tạm do Admin cấp</Link>
+            <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />hoặc<span className="h-px flex-1 bg-slate-200" /></div>
+            <Link to="/auth/reset-password" className={secondaryButtonClass}><KeyRound className="h-4 w-4" />Tôi có mã tạm do Admin cấp</Link>
           </form>
         )}
         <Link to="/login" className="mt-4 block text-center text-sm">Về trang đăng nhập</Link>
@@ -136,6 +137,9 @@ export const ResetPasswordPage: React.FC = () => {
           {isSaving ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
         </button>
       </form>
+      <Link to="/auth/forgot-password" className={`${secondaryButtonClass} mt-3`}>
+        <Mail className="h-4 w-4" />{tokenHash ? 'Yêu cầu liên kết mới' : 'Nhận liên kết đặt lại qua email'}
+      </Link>
       <Link to="/login" className="mt-4 block text-center text-sm">Về trang đăng nhập</Link>
     </AuthFrame>
   );

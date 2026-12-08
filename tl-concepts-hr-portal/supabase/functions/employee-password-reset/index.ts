@@ -92,6 +92,25 @@ async function overRateLimit(id: string) {
   return (await count(2 * 60_000)) >= 1 || (await count(hour)) >= 5;
 }
 
+async function sendResetEmail(email: string) {
+  const { data: userId } = await admin.rpc("auth_user_id_by_email", { p_email: email });
+  if (typeof userId !== "string") return;
+  const target = await resetTarget(userId);
+  // The limit must come before generateLink: a new link replaces the one already emailed.
+  if (!target || await overRateLimit(userId)) return;
+  // Logged first so two concurrent requests cannot both pass the limit.
+  await admin.from("audit_logs").insert({
+    company_id: target.company_id, actor_profile_id: userId, action: "UPDATE",
+    entity_type: "profile", entity_id: userId, details: { operation: "password_reset_email_requested" },
+  });
+  const { data: link } = await admin.auth.admin.generateLink({ type: "recovery", email });
+  const token = link?.properties?.hashed_token;
+  if (!token) return;
+  const resetUrl = `${appUrl}/auth/reset-password?token_hash=${encodeURIComponent(token)}`;
+  await sendMail(email, "Đặt lại mật khẩu",
+    `<p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản này.</p><p><a href="${resetUrl}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#173f37;color:#fff;text-decoration:none;font-weight:700">Đặt mật khẩu mới</a></p><p>Liên kết dùng được một lần và hết hạn sau 1 giờ. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>`);
+}
+
 Deno.serve(async request => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
   if (request.method !== "POST") return fail(405, "INVALID_REQUEST");
@@ -133,19 +152,8 @@ Deno.serve(async request => {
     if (body.action === "request") {
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
       if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) return fail(400, "INVALID_REQUEST");
-      // Same answer for every outcome so the form cannot probe which emails exist.
-      const { data: link } = await admin.auth.admin.generateLink({ type: "recovery", email });
-      const user = link?.user;
-      const target = user ? await resetTarget(user.id) : null;
-      if (user && target && link.properties?.hashed_token && !(await overRateLimit(user.id))) {
-        await admin.from("audit_logs").insert({
-          company_id: target.company_id, actor_profile_id: user.id, action: "UPDATE",
-          entity_type: "profile", entity_id: user.id, details: { operation: "password_reset_email_requested" },
-        });
-        const resetUrl = `${appUrl}/auth/reset-password?token_hash=${encodeURIComponent(link.properties.hashed_token)}`;
-        await sendMail(email, "Đặt lại mật khẩu",
-          `<p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản này.</p><p><a href="${resetUrl}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#173f37;color:#fff;text-decoration:none;font-weight:700">Đặt mật khẩu mới</a></p><p>Liên kết dùng được một lần và hết hạn sau 1 giờ. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>`);
-      }
+      // Answer first and work afterwards so timing never reveals whether the account exists.
+      EdgeRuntime.waitUntil(sendResetEmail(email).catch(() => {}));
       return reply(200, { ok: true });
     }
 
@@ -158,7 +166,8 @@ Deno.serve(async request => {
       const target = await resetTarget(data.user.id);
       if (!target) return fail(403, "FORBIDDEN");
       const { error: changeError } = await client.auth.updateUser({ password: body.password });
-      if (changeError) return fail(400, "RESET_PASSWORD_REJECTED");
+      // The link is already consumed here, so the user needs a new one.
+      if (changeError) return fail(400, "RESET_LINK_USED_PASSWORD_REJECTED");
       // Revokes every session of this user, including the temporary one used above.
       await admin.auth.admin.signOut(data.session.access_token, "global");
       await admin.from("audit_logs").insert({

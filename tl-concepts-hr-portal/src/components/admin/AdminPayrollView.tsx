@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileText, Mail, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileText, Mail, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, Undo2, Upload } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useHR } from '../../context/HRContext';
 import { MoneyVisibilityToggle, useMoneyVisibility } from '../../context/MoneyVisibilityContext';
@@ -14,6 +14,7 @@ import {
   useProcessPayslipNotifications,
   useRejectPayrollMonth,
   useRetryPayslipNotification,
+  useRevokePayrollRecord,
   useSubmitPayrollMonth,
 } from '../../hooks/usePayroll';
 import type { TablesInsert } from '../../lib/database.types';
@@ -309,6 +310,8 @@ export const AdminPayrollView: React.FC = () => {
     publish_status: string;
     employees: { full_name: string } | null;
   } | null>(null);
+  const [recordToRevoke, setRecordToRevoke] = useState<typeof recordToDelete>(null);
+  const [revokeReason, setRevokeReason] = useState('');
   const { data: employeesData } = useEmployees();
   const { data: holidaysData } = useCompanyHolidays();
   const { data: workdayOverride } = useCompanyWorkdayOverride(selectedMonth, selectedYear);
@@ -321,6 +324,7 @@ export const AdminPayrollView: React.FC = () => {
   const rejectPayroll = useRejectPayrollMonth();
   const processNotifications = useProcessPayslipNotifications();
   const retryNotification = useRetryPayslipNotification();
+  const revokePayroll = useRevokePayrollRecord();
 
   const employees = useMemo(() => employeesData || [], [employeesData]);
   const records = useMemo(() => recordsData || [], [recordsData]);
@@ -677,6 +681,22 @@ export const AdminPayrollView: React.FC = () => {
     }
   };
 
+  const closeRevokeDialog = () => {
+    setRecordToRevoke(null);
+    setRevokeReason('');
+  };
+
+  const handleRevokePayroll = async () => {
+    if (!isAdmin || !recordToRevoke) return;
+    try {
+      await revokePayroll.mutateAsync({ payrollId: recordToRevoke.id, reason: revokeReason.trim() });
+      showToast(`Đã thu hồi phiếu lương của ${recordToRevoke.employees?.full_name || 'nhân viên'}; HR/Kế toán có thể chỉnh sửa và gửi duyệt lại.`);
+      closeRevokeDialog();
+    } catch (error) {
+      showToast(await getUserFacingError(error, 'Không thể thu hồi phiếu lương. Vui lòng thử lại.'));
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -756,14 +776,14 @@ export const AdminPayrollView: React.FC = () => {
                 const canDelete = isAdmin || canEdit;
                 return <tr key={record.id} className="hover:bg-slate-50/70">
                   <td className="p-3 font-mono text-[11px] font-bold text-slate-700">{record.employees?.employee_code || '—'}</td>
-                  <td className="p-3"><strong className="block text-slate-900">{record.employees?.full_name || '—'}</strong><span className="mt-0.5 block text-[10px] text-slate-500">{record.employees?.job_title || t('payroll.positionMissing')}</span></td>
+                  <td className="p-3"><strong className="block text-slate-900">{record.employees?.full_name || '—'}</strong><span className="mt-0.5 block text-[10px] text-slate-500">{record.employees?.job_title || t('payroll.positionMissing')}</span>{record.publish_status === 'rejected' && record.rejection_reason && <span className="mt-1 block max-w-[220px] text-[10px] font-semibold text-amber-700">{t('payroll.returnedReason', { reason: record.rejection_reason })}</span>}</td>
                   <td className="p-3 text-center font-semibold text-slate-700">{record.actual_work_days} / {record.paid_work_days || record.actual_work_days + record.policy_leave_days}</td>
                   <td className="p-3 text-right font-semibold">{formatMoney(record.workday_salary || record.base_salary)}</td><td className="p-3 text-right text-slate-600">{formatMoney(record.phone_allowance)}</td><td className="p-3 text-right text-slate-600">{formatMoney(record.lunch_allowance)}</td>
                   <td className="p-3 text-right font-semibold text-success-800">{formatMoney(record.ot_pay + record.project_bonus_amount)}</td><td className="p-3 text-right font-semibold text-success-800">{formatMoney(record.holiday_bonus_amount)}</td><td className="p-3 text-right font-semibold text-success-800">{formatMoney(record.kpi_bonus)}</td>
                   <td className="bg-slate-50 p-3 text-right font-extrabold text-slate-900">{formatMoney(record.gross_income)}</td><td className="p-3 text-right font-semibold text-rose-700">−{formatMoney(insurance)}</td>
                   <td className="p-3 text-right text-slate-500">{formatMoney(record.family_deduction)}</td><td className="p-3 text-right font-semibold text-primary-700">−{formatMoney(record.personal_income_tax)}</td>
                   <td className="bg-success-50 p-3 text-right font-extrabold text-success-800">{formatMoney(record.net_salary)}</td>
-                    <td className="p-3"><div className="flex items-center justify-center gap-1.5"><button type="button" onClick={() => { setEditingEmployeeId(record.employee_id); setIsPayrollFormOpen(true); }} disabled={!canEdit} className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-45" title={canEdit ? t('payroll.editTitle') : t('payroll.locked')}><Pencil className="h-3 w-3" />{t('payroll.edit')}</button><button type="button" onClick={() => setRecordToDelete(record)} disabled={!canDelete || deletePayroll.isPending} className="rounded-lg bg-rose-50 p-1.5 text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40" title={canDelete ? t('payroll.deleteTitle') : t('payroll.deleteLocked')} aria-label={canDelete ? t('payroll.deleteTitle') : t('payroll.deleteLocked')}><Trash2 className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSelectedPayslipId(record.id)} className="rounded-lg bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200" title={t('payroll.viewTitle')}><FileText className="h-3.5 w-3.5" /></button>{isAdmin && record.publish_status === 'published' && record.notification_status !== 'sent' && <button type="button" onClick={() => void handleRetryNotification(record.id)} disabled={retryNotification.isPending || processNotifications.isPending} className="rounded-lg bg-primary-50 p-1.5 text-primary-700 transition hover:bg-primary-100 disabled:opacity-50" title={t('payroll.retryEmail')}><Mail className="h-3.5 w-3.5" /></button>}</div></td>
+                    <td className="p-3"><div className="flex items-center justify-center gap-1.5"><button type="button" onClick={() => { setEditingEmployeeId(record.employee_id); setIsPayrollFormOpen(true); }} disabled={!canEdit} className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-45" title={canEdit ? t('payroll.editTitle') : t('payroll.locked')}><Pencil className="h-3 w-3" />{t('payroll.edit')}</button><button type="button" onClick={() => setRecordToDelete(record)} disabled={!canDelete || deletePayroll.isPending} className="rounded-lg bg-rose-50 p-1.5 text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40" title={canDelete ? t('payroll.deleteTitle') : t('payroll.deleteLocked')} aria-label={canDelete ? t('payroll.deleteTitle') : t('payroll.deleteLocked')}><Trash2 className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSelectedPayslipId(record.id)} className="rounded-lg bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200" title={t('payroll.viewTitle')}><FileText className="h-3.5 w-3.5" /></button>{isAdmin && record.publish_status === 'published' && record.notification_status !== 'sent' && <button type="button" onClick={() => void handleRetryNotification(record.id)} disabled={retryNotification.isPending || processNotifications.isPending} className="rounded-lg bg-primary-50 p-1.5 text-primary-700 transition hover:bg-primary-100 disabled:opacity-50" title={t('payroll.retryEmail')}><Mail className="h-3.5 w-3.5" /></button>}{isAdmin && record.publish_status === 'published' && <button type="button" onClick={() => setRecordToRevoke(record)} disabled={revokePayroll.isPending} className="rounded-lg bg-amber-50 p-1.5 text-amber-700 transition hover:bg-amber-100 disabled:opacity-50" title={t('payroll.revokeTitle')} aria-label={t('payroll.revokeTitle')}><Undo2 className="h-3.5 w-3.5" /></button>}</div></td>
                 </tr>;
               })}
             </tbody>
@@ -961,6 +981,32 @@ export const AdminPayrollView: React.FC = () => {
         isPending={deletePayroll.isPending}
         onConfirm={() => void handleDeletePayroll()}
       />
+
+      <ConfirmationDialog
+        open={Boolean(recordToRevoke)}
+        onOpenChange={(open) => !open && closeRevokeDialog()}
+        title={t('payroll.revokeConfirmTitle')}
+        description={t('payroll.revokeConfirmDescription', {
+          name: recordToRevoke?.employees?.full_name || 'nhân viên',
+          month: recordToRevoke?.month || selectedMonth,
+          year: recordToRevoke?.year || selectedYear,
+        })}
+        confirmLabel={t('payroll.revokeConfirmButton')}
+        variant="danger"
+        isPending={revokePayroll.isPending}
+        isConfirmDisabled={revokeReason.trim().length < 3}
+        onConfirm={() => void handleRevokePayroll()}
+      >
+        <label className="block text-sm font-semibold text-slate-700">{t('payroll.revokeReason')}
+          <textarea
+            rows={3}
+            value={revokeReason}
+            onChange={(event) => setRevokeReason(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm font-normal"
+            placeholder={t('payroll.revokeReasonPlaceholder')}
+          />
+        </label>
+      </ConfirmationDialog>
 
       <PayrollEntryModal
         open={isPayrollFormOpen}

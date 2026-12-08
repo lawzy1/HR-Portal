@@ -1,0 +1,46 @@
+id: TASK-1
+title: "Admin revoke published payslip"
+type: feature
+epic: null
+objective: >-
+  Admin can revoke one published payslip with a required reason. The record goes back to the
+  returned (rejected) state so HR/Accounting can fix and resubmit it, the employee no longer sees it,
+  and any queued payslip email for it is cancelled. Requested after a payslip was published with an error
+  for one employee.
+scope:
+  allowed_files:
+    - tl-concepts-hr-portal/supabase/migrations/20261208090000_admin_revoke_payroll_record.sql
+    - tl-concepts-hr-portal/src/lib/database.types.ts
+    - tl-concepts-hr-portal/src/hooks/usePayroll.ts
+    - tl-concepts-hr-portal/src/components/admin/AdminPayrollView.tsx
+    - tl-concepts-hr-portal/src/components/admin/PayrollEntryModal.tsx
+    - tl-concepts-hr-portal/src/i18n/messages/payroll.ts
+  forbidden_files:
+    - "tl-concepts-hr-portal/supabase/functions/**"
+  max_files_changed: 6
+constraints:
+  - "No new dependencies"
+  - "No mock data or localStorage fallback"
+acceptance_criteria:
+  - id: AC-1
+    text: "When Admin revokes a published payslip with a reason, then it becomes rejected with that reason and the employee no longer sees it."
+  - id: AC-2
+    text: "When a non-admin calls revoke, or the payslip is not published, or the reason is empty, then the call fails and nothing changes."
+  - id: AC-3
+    text: "When a revoked payslip is fixed, resubmitted and approved, then it is published again and the email is queued again."
+out_of_scope:
+  - "Revoking a whole pay period at once"
+  - "Emailing the employee about the revocation"
+  - "Recalling an email that was already sent"
+definition_of_done:
+  - "npm run typecheck passes"
+  - "AC-1 and AC-2 checked against the database in a rolled back transaction"
+  - "james-time verify passes on the approved plan"
+evidence: null
+protected_override: null
+breaking_change_approved_by: null
+max_runs: 5
+created: "2026-12-08"
+author: "lawzy1"
+assignee: null
+reviewers: []

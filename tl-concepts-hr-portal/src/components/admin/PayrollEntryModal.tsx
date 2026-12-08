@@ -677,7 +677,7 @@ export const PayrollEntryModal: React.FC<PayrollEntryModalProps> = ({
             <label className="block space-y-1"><span className="text-xs font-semibold text-slate-700">Ghi chú trên phiếu lương</span><textarea rows={2} value={form.note} onChange={(event) => updateField('note', event.target.value)} className={`${inputClass} resize-y`} placeholder="Để trống nếu không cần hiển thị ghi chú trên phiếu lương" /></label>
           </section>
 
-          {lockedExistingRecord && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Phiếu lương này đang chờ Admin duyệt hoặc đã phát hành, nên chỉ được xem. Hãy trả lại kỳ lương trước khi chỉnh sửa.</p>}
+          {lockedExistingRecord && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Phiếu lương này đang chờ Admin duyệt hoặc đã phát hành, nên chỉ được xem. Nếu phiếu đã phát hành bị sai, Admin bấm Thu hồi trên dòng phiếu lương để trả về chỉnh sửa.</p>}
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">

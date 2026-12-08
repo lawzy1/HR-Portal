@@ -8,7 +8,7 @@ Cập nhật lần cuối: **2026-09-19**. File này tóm tắt trạng thái re
 
 **Đã hoàn thiện & apply vào DB thật, verify qua UI/RLS:**
 - Auth 3 role (`admin`/`hr`/`employee`), multi-tenant RLS qua `company_id`. HR/Kế toán vận hành dữ liệu nhưng không quản lý account/role hoặc final approve; Admin là role duy nhất làm các thao tác này.
-- Auth self-service: User/HR/Admin đều có thể xem hồ sơ tài khoản và đổi mật khẩu của chính mình; màn Login có luồng Quên mật khẩu gửi email reset qua Supabase Auth.
+- Auth self-service: User/HR/Admin đều có thể xem hồ sơ tài khoản và đổi mật khẩu của chính mình; màn Login có hai luồng quên mật khẩu chạy song song: (1) email tự phục vụ cho mọi role đang hoạt động (Edge Function `employee-password-reset`, action `request`/`confirm`, link gửi qua Resend, token chỉ bị dùng khi bấm lưu mật khẩu mới, giới hạn 1 lần/2 phút và 5 lần/giờ mỗi tài khoản); (2) mã tạm 16 ký tự do Admin cấp cho nhân viên (`issue`/`redeem`). Email khôi phục mặc định của Supabase vẫn bị vô hiệu hóa.
 - Hồ sơ nhân viên đầy đủ (thông tin chung, CCCD/MST/BHXH, ngân hàng, người thân, upload ảnh) + **chỉ tiêu KPI theo level/ngày riêng từng người** (mới).
 - Nhân viên đề xuất thay đổi trực tiếp trên form hồ sơ dùng chung; dữ liệu thật chỉ đổi khi Admin mở cảnh báo và bấm `Duyệt & áp dụng`. Đề xuất có thể gồm thông tin cá nhân, giấy tờ/ảnh, ngân hàng và người thân; HR chỉ xem.
 - Portal nhân viên mặc định che toàn bộ số tiền; toggle trên header đổi ẩn/hiện đồng bộ ở mọi màn.

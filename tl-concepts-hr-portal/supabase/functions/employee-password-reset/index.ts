@@ -9,6 +9,9 @@ const admin = createClient(url, serviceKey, options);
 const encoder = new TextEncoder();
 const key = crypto.subtle.importKey("raw", encoder.encode(serviceKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const hour = 3600_000;
+const resendKey = Deno.env.get("RESEND_API_KEY");
+const fromEmail = Deno.env.get("NOTIFICATION_FROM_EMAIL");
+const appUrl = (Deno.env.get("APP_URL") ?? "https://portal.tlconceptsltd.com").replace(/\/$/, "");
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 function randomPrefix() {
@@ -58,6 +61,37 @@ async function eligibleProfile(id: string) {
   return data;
 }
 
+async function sendMail(to: string, subject: string, body: string) {
+  if (!resendKey || !fromEmail) return false;
+  const html = `<!doctype html><html lang="vi"><body style="font-family:Arial,sans-serif;color:#1e293b"><h2>TL Concepts HR Portal</h2>${body}</body></html>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: fromEmail, to: [to], subject: `[TL Concepts HR Portal] ${subject}`, html }),
+  });
+  return response.ok;
+}
+
+// Eligible: active profile of any role; employees who left never get a link.
+async function resetTarget(id: string) {
+  const { data, error } = await admin.from("profiles").select("company_id, role, is_active, employees!profiles_employee_id_fkey(status)")
+    .eq("id", id).maybeSingle();
+  if (error) throw error;
+  const left = (data?.employees as { status?: string } | null)?.status === "Đã nghỉ việc";
+  return data?.is_active && !left ? data : null;
+}
+
+// ponytail: per account limits from audit_logs, add per IP limits if abused.
+async function overRateLimit(id: string) {
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const count = async (ms: number) => {
+    const { count: n } = await admin.from("audit_logs").select("id", { count: "exact", head: true })
+      .eq("entity_id", id).eq("details->>operation", "password_reset_email_requested").gte("created_at", since(ms));
+    return n ?? 0;
+  };
+  return (await count(2 * 60_000)) >= 1 || (await count(hour)) >= 5;
+}
+
 Deno.serve(async request => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
   if (request.method !== "POST") return fail(405, "INVALID_REQUEST");
@@ -94,6 +128,46 @@ Deno.serve(async request => {
       });
       if (resetError) return fail(409, "RESET_FAILED");
       return reply(200, { code, email });
+    }
+
+    if (body.action === "request") {
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) return fail(400, "INVALID_REQUEST");
+      // Same answer for every outcome so the form cannot probe which emails exist.
+      const { data: link } = await admin.auth.admin.generateLink({ type: "recovery", email });
+      const user = link?.user;
+      const target = user ? await resetTarget(user.id) : null;
+      if (user && target && link.properties?.hashed_token && !(await overRateLimit(user.id))) {
+        await admin.from("audit_logs").insert({
+          company_id: target.company_id, actor_profile_id: user.id, action: "UPDATE",
+          entity_type: "profile", entity_id: user.id, details: { operation: "password_reset_email_requested" },
+        });
+        const resetUrl = `${appUrl}/auth/reset-password?token_hash=${encodeURIComponent(link.properties.hashed_token)}`;
+        await sendMail(email, "Đặt lại mật khẩu",
+          `<p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản này.</p><p><a href="${resetUrl}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#173f37;color:#fff;text-decoration:none;font-weight:700">Đặt mật khẩu mới</a></p><p>Liên kết dùng được một lần và hết hạn sau 1 giờ. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>`);
+      }
+      return reply(200, { ok: true });
+    }
+
+    if (body.action === "confirm") {
+      if (typeof body.tokenHash !== "string" || typeof body.password !== "string" || body.password.length < 8 ||
+        encoder.encode(body.password).length > 72) return fail(400, "INVALID_REQUEST");
+      const client = createClient(url, anonKey, options);
+      const { data, error } = await client.auth.verifyOtp({ token_hash: body.tokenHash, type: "recovery" });
+      if (error || !data.user || !data.session) return fail(400, "RESET_LINK_INVALID");
+      const target = await resetTarget(data.user.id);
+      if (!target) return fail(403, "FORBIDDEN");
+      const { error: changeError } = await client.auth.updateUser({ password: body.password });
+      if (changeError) return fail(400, "RESET_PASSWORD_REJECTED");
+      // Revokes every session of this user, including the temporary one used above.
+      await admin.auth.admin.signOut(data.session.access_token, "global");
+      await admin.from("audit_logs").insert({
+        company_id: target.company_id, actor_profile_id: data.user.id, action: "UPDATE",
+        entity_type: "profile", entity_id: data.user.id, details: { operation: "password_changed_by_email_link" },
+      });
+      if (data.user.email) await sendMail(data.user.email, "Mật khẩu đã được đổi",
+        "<p>Mật khẩu tài khoản của bạn vừa được đổi bằng liên kết đặt lại. Nếu không phải bạn, hãy liên hệ Admin ngay.</p>");
+      return reply(200, { changed: true });
     }
 
     if (body.action !== "redeem" || typeof body.email !== "string" || typeof body.code !== "string" ||

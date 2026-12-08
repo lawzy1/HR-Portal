@@ -1983,6 +1983,10 @@ export type Database = {
         Args: { p_payroll_id: string }
         Returns: string
       }
+      revoke_payroll_record: {
+        Args: { p_payroll_id: string; p_reason: string }
+        Returns: string
+      }
       review_employee_onboarding: {
         Args: { p_decision: string; p_note?: string; p_profile_id: string }
         Returns: undefined

@@ -183,6 +183,18 @@ export function useDeletePayrollRecord() {
   });
 }
 
+export function useRevokePayrollRecord() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ payrollId, reason }: { payrollId: string; reason: string }) => {
+      const { data, error } = await supabase.rpc('revoke_payroll_record', { p_payroll_id: payrollId, p_reason: reason });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => refreshQueries(queryClient, [['payroll_records']]),
+  });
+}
+
 export function useSubmitPayrollMonth() {
   const queryClient = useQueryClient();
   return useMutation({

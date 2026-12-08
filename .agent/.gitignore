@@ -1,0 +1,12 @@
+# james-harness: transient task state stays out of git; the durable task chain is committed.
+# Committed: tasks/*/task_spec.yaml, design.md, runs/**, blocked.yaml, review_findings.yaml,
+# closed.yaml, overrides.yaml, hotfix.yaml, decisions.tsv, evidence/**, report.md.
+current-task
+work/
+brainstorm/
+ratchet-drafts/
+tasks/*/work/
+tasks/*/context_pack.md
+inventory.json
+inventory.md
+ui/

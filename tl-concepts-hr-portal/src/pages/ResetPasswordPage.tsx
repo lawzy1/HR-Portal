@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { getUserFacingError } from '../lib/userFacingError';
 
 export const ResetPasswordPage: React.FC = () => {
+  const location = useLocation();
+  const [tokenHash] = useState(() => new URLSearchParams(location.search).get('token_hash') ?? '');
+  const isRequestPage = location.pathname === '/auth/forgot-password' && !tokenHash;
+  const [requestSent, setRequestSent] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -13,6 +17,25 @@ export const ResetPasswordPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
+
+  useEffect(() => {
+    if (tokenHash) window.history.replaceState(null, '', window.location.pathname);
+  }, [tokenHash]);
+
+  const requestEmail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setIsSaving(true);
+    try {
+      const { error } = await supabase.functions.invoke('employee-password-reset', { body: { action: 'request', email: email.trim() } });
+      if (error) throw error;
+      setRequestSent(true);
+    } catch (error) {
+      setError(await getUserFacingError(error, 'Không thể gửi yêu cầu. Vui lòng thử lại.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -28,7 +51,9 @@ export const ResetPasswordPage: React.FC = () => {
     setIsSaving(true);
     try {
       const { error } = await supabase.functions.invoke('employee-password-reset', {
-        body: { action: 'redeem', email: email.trim(), code: code.trim(), password },
+        body: tokenHash
+          ? { action: 'confirm', tokenHash, password }
+          : { action: 'redeem', email: email.trim(), code: code.trim(), password },
       });
       if (error) throw error;
       setPassword('');
@@ -61,16 +86,48 @@ export const ResetPasswordPage: React.FC = () => {
     );
   }
 
+  if (isRequestPage) {
+    return (
+      <AuthFrame title="Quên mật khẩu">
+        {requestSent ? (
+          <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
+            Nếu email này có tài khoản đang hoạt động, bạn sẽ nhận được email hướng dẫn đặt lại mật khẩu trong ít phút. Hãy kiểm tra cả hộp thư rác.
+          </p>
+        ) : (
+          <form onSubmit={requestEmail} className="space-y-4">
+            <p className="text-sm leading-6 text-slate-600">Nhập email đăng nhập, chúng tôi sẽ gửi liên kết đặt lại mật khẩu.</p>
+            <label className="block text-xs font-bold">Email đăng nhập
+              <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
+            </label>
+            {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">{error}</p>}
+            <button type="submit" disabled={isSaving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173f37] px-4 py-3 text-sm font-bold text-white hover:bg-[#0f302a] disabled:cursor-not-allowed disabled:opacity-60">
+              {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isSaving ? 'Đang gửi...' : 'Gửi liên kết đặt lại'}
+            </button>
+            <Link to="/auth/reset-password" className="block text-center text-sm">Tôi có mã tạm do Admin cấp</Link>
+          </form>
+        )}
+        <Link to="/login" className="mt-4 block text-center text-sm">Về trang đăng nhập</Link>
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame title="Đặt lại mật khẩu">
-      <p className="text-sm leading-6 text-slate-600">Liên hệ Admin công ty để nhận mã tạm. Nhập mã trong vòng 8 giờ để đặt mật khẩu mới.</p>
+      <p className="text-sm leading-6 text-slate-600">
+        {tokenHash ? 'Nhập mật khẩu mới cho tài khoản của bạn.' : 'Liên hệ Admin công ty để nhận mã tạm. Nhập mã trong vòng 8 giờ để đặt mật khẩu mới.'}
+      </p>
       <form onSubmit={submit} className="mt-6 space-y-4">
-        <label className="block text-xs font-bold">Email đăng nhập
-          <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
-        </label>
-        <label className="block text-xs font-bold">Mã tạm do Admin cấp
-          <input required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
-        </label>
+        {!tokenHash && (
+          <>
+            <label className="block text-xs font-bold">Email đăng nhập
+              <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
+            </label>
+            <label className="block text-xs font-bold">Mã tạm do Admin cấp
+              <input required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} className="mt-1 w-full rounded-xl border p-3" />
+            </label>
+          </>
+        )}
         <PasswordField label="Mật khẩu mới" value={password} show={showPasswords} onChange={setPassword} onToggle={() => setShowPasswords((value) => !value)} />
         <PasswordField label="Xác nhận mật khẩu mới" value={confirmPassword} show={showPasswords} onChange={setConfirmPassword} onToggle={() => setShowPasswords((value) => !value)} />
         {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">{error}</p>}

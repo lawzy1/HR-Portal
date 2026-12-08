@@ -1,0 +1,45 @@
+id: TASK-2
+title: "Email password reset for all roles"
+type: feature
+epic: null
+objective: >-
+  Add a self service password reset by email that runs alongside the admin issued code flow, for every
+  active role. A forgotten Admin or HR password currently has no recovery path. The email link is built and
+  sent by our own Edge Function so eligibility, rate limits and an identical response for unknown accounts
+  are enforced, and the link is only consumed when the user submits a new password.
+scope:
+  allowed_files:
+    - tl-concepts-hr-portal/supabase/functions/employee-password-reset/index.ts
+    - tl-concepts-hr-portal/src/pages/ResetPasswordPage.tsx
+    - tl-concepts-hr-portal/src/lib/userFacingError.ts
+    - tl-concepts-hr-portal/codebase.md
+  forbidden_files:
+    - "tl-concepts-hr-portal/supabase/migrations/**"
+  max_files_changed: 4
+constraints:
+  - "No new dependencies"
+  - "Do not re-enable the Supabase recovery email template"
+acceptance_criteria:
+  - id: AC-1
+    text: "When any active account requests a reset, then it receives a one time link; for unknown, inactive or resigned accounts nothing is sent and the response is identical."
+  - id: AC-2
+    text: "When the link is opened and a new password is submitted, then the password changes, the link stops working and other sessions are revoked."
+  - id: AC-3
+    text: "When the link is invalid or expired, or requests come faster than the limit, then no password changes and no extra email is sent."
+  - id: AC-4
+    text: "The admin issued code flow still works as before."
+out_of_scope:
+  - "Admin issuing codes for Admin or HR accounts"
+  - "Per IP rate limiting and multi factor authentication"
+  - "Deploying the Edge Function (confirmed separately)"
+definition_of_done:
+  - "npm run lint passes"
+  - "james-time verify passes on the approved plan"
+evidence: null
+protected_override: null
+breaking_change_approved_by: null
+max_runs: 5
+created: "2026-12-08"
+author: "lawzy1"
+assignee: null
+reviewers: []

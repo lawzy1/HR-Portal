@@ -110,7 +110,10 @@ export function useAllLeaveBalances(year: number) {
   return useQuery({
     queryKey: ['leave_balances', 'all', year],
     queryFn: async () => {
-      const { data: employees, error: employeesError } = await supabase.from('employees').select('id');
+      const { data: employees, error: employeesError } = await supabase
+        .from('employees')
+        .select('id')
+        .neq('status', 'Đã nghỉ việc');
       if (employeesError) throw employeesError;
 
       // ponytail: N calls are fine for the confirmed <=10 employees; replace
@@ -125,8 +128,9 @@ export function useAllLeaveBalances(year: number) {
 
       const { data, error } = await supabase
         .from('leave_balances')
-        .select('*, employees(full_name, employee_code, department, avatar_url)')
-        .eq('year', year);
+        .select('*, employees!inner(full_name, employee_code, department, avatar_url)')
+        .eq('year', year)
+        .neq('employees.status', 'Đã nghỉ việc');
       if (error) throw error;
       return (data || []).sort((a, b) =>
         (a.employees?.employee_code || '').localeCompare(b.employees?.employee_code || '', 'vi', { numeric: true, sensitivity: 'base' })

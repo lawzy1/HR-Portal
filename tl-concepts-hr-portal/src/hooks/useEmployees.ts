@@ -138,6 +138,7 @@ export function useUpdateEmployee() {
         ['contracts'],
         ['salary_history'],
         ['leave_requests'],
+        ['leave_balances', 'all'],
         ['ot_records'],
         ['work_events'],
         ['kpi_job_items'],

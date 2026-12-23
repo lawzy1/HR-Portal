@@ -1144,6 +1144,8 @@ export type Database = {
       leave_balances: {
         Row: {
           annual_entitlement: number
+          carry_forward_days: number
+          carry_forward_expires_on: string | null
           company_id: string
           employee_id: string
           expiry_date: string | null
@@ -1157,6 +1159,8 @@ export type Database = {
         }
         Insert: {
           annual_entitlement?: number
+          carry_forward_days?: number
+          carry_forward_expires_on?: string | null
           company_id: string
           employee_id: string
           expiry_date?: string | null
@@ -1170,6 +1174,8 @@ export type Database = {
         }
         Update: {
           annual_entitlement?: number
+          carry_forward_days?: number
+          carry_forward_expires_on?: string | null
           company_id?: string
           employee_id?: string
           expiry_date?: string | null
@@ -1191,6 +1197,43 @@ export type Database = {
           },
           {
             foreignKeyName: "leave_balances_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leave_carry_forwards: {
+        Row: {
+          amount: number
+          company_id: string
+          created_at: string
+          created_by: string
+          employee_id: string
+          expires_on: string | null
+          source_year: number
+        }
+        Insert: {
+          amount: number
+          company_id: string
+          created_at?: string
+          created_by?: string
+          employee_id: string
+          expires_on?: string | null
+          source_year: number
+        }
+        Update: Partial<Database["public"]["Tables"]["leave_carry_forwards"]["Insert"]>
+        Relationships: [
+          {
+            foreignKeyName: "leave_carry_forwards_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_carry_forwards_employee_id_fkey"
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
@@ -1962,6 +2005,10 @@ export type Database = {
           p_entity_type: string
         }
         Returns: undefined
+      }
+      confirm_leave_carry_forward: {
+        Args: { p_source_year: number; p_entries: Json; p_expires_on?: string }
+        Returns: number
       }
       refresh_leave_accrual: {
         Args: { p_employee_id: string; p_year: number }

@@ -33,6 +33,7 @@ import { getLeaveDaysForRange } from '../../utils/workDays';
 import { ResourceCalendar } from './ResourceCalendar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ModalPanel } from '../ui/ModalPanel';
+import { LeaveCarryForwardDialog } from './LeaveCarryForwardDialog';
 
 const RowAvatar: React.FC<{ path: string | null | undefined }> = ({ path }) => {
   const { data: url } = useSignedImageUrl(path, AVATAR_TRANSFORM);
@@ -54,13 +55,15 @@ export const AdminLeaveManagementView: React.FC = () => {
   const { showToast } = useHR();
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
-  const year = new Date().getFullYear();
+  const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(new Date()));
   const month = new Date().getMonth() + 1;
+  const [balanceYear, setBalanceYear] = useState(year);
+  const [showCarryForward, setShowCarryForward] = useState(false);
 
   const { data: allRequests } = useAllLeaveRequests();
   const { data: employees } = useEmployees();
   const { data: holidays } = useCompanyHolidays();
-  const { data: allBalances } = useAllLeaveBalances(year);
+  const { data: allBalances } = useAllLeaveBalances(balanceYear);
   const { data: allWorkEvents } = useAllWorkEvents();
   const updateLeaveStatus = useUpdateLeaveStatus();
   const updateWorkEvent = useUpdateWorkEvent();
@@ -231,7 +234,7 @@ export const AdminLeaveManagementView: React.FC = () => {
     await addLeaveAdjustment.mutateAsync({
       company_id: adjustmentTarget.companyId,
       employee_id: adjustmentTarget.employeeId,
-      year,
+      year: balanceYear,
       amount,
       reason: adjustmentReason.trim(),
       created_by: profile.id,
@@ -264,7 +267,7 @@ export const AdminLeaveManagementView: React.FC = () => {
     }
 
     try {
-      await updateLeaveEntitlement.mutateAsync({ employeeId, year, entitlement });
+      await updateLeaveEntitlement.mutateAsync({ employeeId, year: balanceYear, entitlement });
       setEntitlementDrafts((drafts) => {
         const next = { ...drafts };
         delete next[balanceId];
@@ -513,9 +516,21 @@ export const AdminLeaveManagementView: React.FC = () => {
 
       {/* Company-wide leave balance table */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 text-base">Bảng Quỹ phép Nhân sự toàn Công ty ({(allBalances || []).length} nhân viên)</h2>
-          <span className="text-xs text-slate-500 font-medium">Năm {year}</span>
+          <div className="flex items-center gap-2">
+            <select aria-label="Năm quỹ phép" value={balanceYear}
+              onChange={(event) => setBalanceYear(Number(event.target.value))}
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+              {[year - 1, year, year + 1].map((option) => <option key={option} value={option}>Năm {option}</option>)}
+            </select>
+            {balanceYear <= year && (
+              <button type="button" onClick={() => setShowCarryForward(true)}
+                className="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">
+                Chuyển phép sang năm sau
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -576,7 +591,15 @@ export const AdminLeaveManagementView: React.FC = () => {
                       <button type="button" onClick={() => void updateLeaveExpiry.mutateAsync({ balanceId: bal.id, expiryDate: expiryDrafts[bal.id] ?? bal.expiry_date ?? '' }).then(() => { setExpiryDrafts((drafts) => { const next = { ...drafts }; delete next[bal.id]; return next; }); showToast('Đã cập nhật hạn dùng quỹ phép.'); }).catch(async (error) => showToast(await getUserFacingError(error, 'Không thể cập nhật hạn dùng.')))} disabled={!expiryDrafts[bal.id] || updateLeaveExpiry.isPending} className="rounded-lg bg-primary-600 px-2 py-1.5 text-[11px] font-bold text-white disabled:bg-slate-100 disabled:text-slate-400"><Save className="h-3.5 w-3.5" /></button>
                     </div>
                   </td>
-                  <td className="py-3 px-4 font-semibold">{bal.total_accumulated} ngày</td>
+                  <td className="py-3 px-4 font-semibold">
+                    {bal.total_accumulated} ngày
+                    {(bal.carry_forward_days > 0 || bal.carry_forward_expires_on) && (
+                      <span className="block text-[11px] font-medium text-slate-500">
+                        Phép chuyển: {bal.carry_forward_days} ngày
+                        {bal.carry_forward_expires_on && ` · Hạn ${formatDate(bal.carry_forward_expires_on)}`}
+                      </span>
+                    )}
+                  </td>
                   <td className="py-3 px-4 text-success-600 font-bold">{bal.used_days} ngày</td>
                   <td className="py-3 px-4 text-amber-600 font-bold">{bal.pending_days} ngày</td>
                   <td className="py-3 px-4 font-extrabold text-primary-700 text-sm">{bal.remaining_days} ngày</td>
@@ -644,6 +667,16 @@ export const AdminLeaveManagementView: React.FC = () => {
         </ModalPanel>
       )}
 
+      {showCarryForward && (
+        <LeaveCarryForwardDialog sourceYear={balanceYear} currentYear={year}
+          onClose={() => setShowCarryForward(false)}
+          onComplete={(count) => {
+            setShowCarryForward(false);
+            if (count > 0) setBalanceYear(balanceYear + 1);
+            showToast(count > 0 ? `Đã chuyển phép cho ${count} nhân viên.` : 'Các khoản phép này đã được chuyển.');
+          }}
+        />
+      )}
       {adjustmentTarget && (
         <ModalPanel size="lg">
             <h3 className="text-lg font-bold text-slate-900">

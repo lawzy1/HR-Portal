@@ -319,3 +319,36 @@ export function useUpdateLeaveStatus() {
     },
   });
 }
+
+export function useLeaveCarryForwards(sourceYear: number) {
+  return useQuery({
+    queryKey: ['leave_carry_forwards', sourceYear],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('leave_carry_forwards')
+        .select('employee_id, amount, expires_on').eq('source_year', sourceYear);
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useConfirmLeaveCarryForward(sourceYear: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ entries, expiry }: {
+      entries: { employee_id: string; amount: number }[];
+      expiry: string;
+    }) => {
+      const { data, error } = await supabase.rpc('confirm_leave_carry_forward', {
+        p_source_year: sourceYear,
+        p_entries: entries,
+        p_expires_on: expiry || undefined,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSettled: () => {
+      refreshQueries(queryClient, [['leave_balances'], ['leave_carry_forwards', sourceYear]]);
+    },
+  });
+}
